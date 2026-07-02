@@ -8,6 +8,7 @@
 #include "ui/SynthLookAndFeel.h"
 #include "ui/PadComponent.h"
 #include "ui/FxPadComponent.h"
+#include "ui/LibraryPanel.h"
 #include "ui/WheelComponent.h"
 
 /**
@@ -49,6 +50,12 @@ private:
 
     void applyPreset (int presetIndex);
 
+    // Clique-direito num pad: menu com os efeitos sonoros embutidos (SoundLibrary).
+    void showSoundLibraryMenu (int padIndex);
+
+    // Carrega um som embutido no pad e atualiza a GUI (menu e drag&drop da biblioteca).
+    void loadLibrarySound (int padIndex, int soundIndex);
+
     // On-screen keyboard (play without hardware MIDI).
     juce::MidiKeyboardComponent keyboard;
 
@@ -65,10 +72,9 @@ private:
     std::array<PadComponent, PadEngine::kNumPads> pads;
     juce::Label padsTitle;
 
-    // Voice FX: a palette of draggable effect chips. Drag a chip onto one of the
-    // pads above to assign it; clicking that pad applies the effect to the mic.
-    std::array<FxChip, VoiceFX::kNumFx> fxChips;
-    juce::Label fxTitle, fxHint;
+    // Biblioteca (coluna lateral): chips de Voice FX + lista de sons embutidos,
+    // ambos arrastaveis ate os pads.
+    LibraryPanel library;
 
     // Retorno (monitor) da voz: liga ouvir o microfone + knob de volume "Voz".
     juce::ToggleButton voiceMonitorButton;

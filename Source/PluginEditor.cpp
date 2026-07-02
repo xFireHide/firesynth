@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "SoundLibrary.h"
 
 // Parameters a hardware knob can be assigned to (Master is excluded — that is the
 // volume fader / CC7). Pairs of { display name, APVTS parameter id }. "Off" = unmapped.
@@ -120,33 +121,20 @@ PianoSynthAudioProcessorEditor::PianoSynthAudioProcessorEditor (PianoSynthAudioP
                 pads[(size_t) i].setFileName (error);
         };
 
+        // Biblioteca de sons embutidos: clique-direito abre o menu; arrastar um som
+        // do painel BIBLIOTECA ate o pad tambem carrega.
+        pad.onOpenLibrary  = [this, i] { showSoundLibraryMenu (i); };
+        pad.onSoundDropped = [this, i] (int soundIndex) { loadLibrarySound (i, soundIndex); };
+
         // Voice FX: drop an effect chip on this pad, then click to toggle it on the mic.
         pad.fxNameOf = [] (int fx) { return juce::String (VoiceFX::displayName (fx)); };
         pad.onFxHold = [this] (int fx, bool on) { processorRef.voiceFx.setActive (fx, on); };
         addAndMakeVisible (pad);
     }
 
-    // Voice FX: drag an effect chip onto one of the pads above, then click that pad
-    // to apply the effect to the live microphone. The matching "FX ..." knob dials intensity.
-    fxTitle.setText ("VOICE FX  (arraste um efeito ate um PAD acima)", juce::dontSendNotification);
-    fxTitle.setJustificationType (juce::Justification::centredLeft);
-    fxTitle.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
-    addAndMakeVisible (fxTitle);
-
-    fxHint.setText ("mic ao vivo - solte o FX num pad - clique = liga/desliga - knob 'FX ...' = intensidade",
-                    juce::dontSendNotification);
-    fxHint.setJustificationType (juce::Justification::centredLeft);
-    fxHint.setColour (juce::Label::textColourId, juce::Colours::grey);
-    fxHint.setFont (11.0f);
-    addAndMakeVisible (fxHint);
-
-    for (int i = 0; i < VoiceFX::kNumFx; ++i)
-    {
-        auto& chip = fxChips[(size_t) i];
-        chip.fxIndex = i;
-        chip.label   = VoiceFX::displayName (i);
-        addAndMakeVisible (chip);
-    }
+    // Biblioteca (coluna lateral): chips de Voice FX + sons embutidos, arrastaveis
+    // ate os pads. Clicar num pad com FX liga/desliga o efeito no microfone.
+    addAndMakeVisible (library);
 
     // Retorno (monitor) da voz: ouvir o microfone pela saida + knob de volume "Voz".
     voiceMonitorButton.setButtonText ("Retorno da voz");
@@ -171,7 +159,7 @@ PianoSynthAudioProcessorEditor::PianoSynthAudioProcessorEditor (PianoSynthAudioP
     voiceLevelAtt   = std::make_unique<APVTS::SliderAttachment> (apvts, "voiceLevel",   voiceLevelSlider);
     voiceMonitorAtt = std::make_unique<APVTS::ButtonAttachment> (apvts, "voiceMonitor", voiceMonitorButton);
 
-    setSize (780, 668);
+    setSize (1010, 668);
     startTimerHz (30); // MIDI LED + wheels mirror hardware
 }
 
@@ -229,6 +217,44 @@ void PianoSynthAudioProcessorEditor::applyPreset (int presetIndex)
     set ("cutoff",    pr.cut);
     set ("resonance", pr.res);
     set ("gain",      pr.gain);
+}
+
+// Clique-direito num pad: escolhe um dos efeitos sonoros embutidos (BinaryData).
+// Carregar um som vira o pad para modo sample (solta o FX que estivesse preso).
+void PianoSynthAudioProcessorEditor::showSoundLibraryMenu (int padIndex)
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Efeitos sonoros");
+    for (int s = 0; s < SoundLibrary::count(); ++s)
+        menu.addItem (s + 1, SoundLibrary::displayName (s));
+
+    menu.showMenuAsync (juce::PopupMenu::Options()
+                            .withTargetComponent (pads[(size_t) padIndex])
+                            .withMaximumNumColumns (3),
+        [safe = juce::Component::SafePointer (this), padIndex] (int result)
+        {
+            if (safe != nullptr && result > 0)
+                safe->loadLibrarySound (padIndex, result - 1);
+        });
+}
+
+void PianoSynthAudioProcessorEditor::loadLibrarySound (int padIndex, int soundIndex)
+{
+    int dataSize = 0;
+    const void* data = SoundLibrary::data (soundIndex, dataSize);
+
+    juce::String error;
+    auto& pad = pads[(size_t) padIndex];
+    if (processorRef.padEngine.loadFromMemory (padIndex, data, (size_t) dataSize,
+                                               SoundLibrary::fileName (soundIndex), error))
+    {
+        pad.clearFxAssignment(); // sample e FX sao mutuamente exclusivos
+        pad.setFileName (SoundLibrary::fileName (soundIndex));
+    }
+    else
+    {
+        pad.setFileName (error);
+    }
 }
 
 void PianoSynthAudioProcessorEditor::timerCallback()
@@ -318,6 +344,10 @@ void PianoSynthAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced (10, 10);
 
+    // Biblioteca (Voice FX + sons embutidos): coluna fixa a direita, altura total.
+    library.setBounds (area.removeFromRight (220));
+    area.removeFromRight (10);
+
     // Status row: LED + last note (left) | Preset/Waveform combos (right).
     auto statusRow = area.removeFromTop (26);
     ledBounds = statusRow.removeFromLeft (16).withSizeKeepingCentre (12, 12);
@@ -354,19 +384,10 @@ void PianoSynthAudioProcessorEditor::resized()
     }
     area.removeFromBottom (8);
 
-    // Voice FX block: title + chip palette (7 effects). The drop targets are the
-    // sample pads above — a pad with an effect assigned toggles it when clicked.
+    // Retorno da voz (o painel de FX/sons agora vive na coluna BIBLIOTECA).
     {
-        auto fxBlock = area.removeFromBottom (56);
-        auto fxTitleRow = fxBlock.removeFromTop (18);
-        voiceMonitorButton.setBounds (fxTitleRow.removeFromRight (150));
-        fxTitle.setBounds (fxTitleRow);
-        auto chipRow = fxBlock.removeFromTop (24);
-        const int nc = VoiceFX::kNumFx;
-        const int cw = chipRow.getWidth() / nc;
-        for (int i = 0; i < nc; ++i)
-            fxChips[(size_t) i].setBounds (chipRow.removeFromLeft (cw).reduced (2, 1));
-        fxHint.setBounds (fxBlock.removeFromTop (14));
+        auto monitorRow = area.removeFromBottom (22);
+        voiceMonitorButton.setBounds (monitorRow.removeFromRight (150));
     }
     area.removeFromBottom (8);
 

@@ -43,6 +43,11 @@ public:
     /** Carrega um arquivo de audio no pad (thread de mensagens). */
     bool loadFile (int pad, const juce::File& file, juce::String& errorMessage);
 
+    /** Carrega um som embutido no binario (BinaryData) no pad (thread de mensagens).
+        'displayName' e o nome mostrado na GUI (ex.: nome original do arquivo). */
+    bool loadFromMemory (int pad, const void* data, size_t dataSize,
+                         const juce::String& displayName, juce::String& errorMessage);
+
     /** Dispara a reproducao do pad. Seguro de qualquer thread. */
     void trigger (int pad) noexcept
     {
@@ -95,6 +100,11 @@ private:
     juce::AudioBuffer<float> scratch;                // mix dos pads antes do filtro
 
     static constexpr double kMaxSeconds = 30.0; // limite por amostra
+
+    /** Le o reader, publica a amostra no pad e guarda o nome. Comum a loadFile /
+        loadFromMemory (thread de mensagens). */
+    bool loadFromReader (int pad, juce::AudioFormatReader& reader,
+                         const juce::String& displayName, juce::String& errorMessage);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PadEngine)
 };

@@ -15,25 +15,58 @@ bool PadEngine::loadFile (int pad, const juce::File& file, juce::String& errorMe
         return false;
     }
 
-    const int totalLen = static_cast<int> (reader->lengthInSamples);
-    if (totalLen <= 0)
+    return loadFromReader (pad, *reader, file.getFileName(), errorMessage);
+}
+
+bool PadEngine::loadFromMemory (int pad, const void* data, size_t dataSize,
+                                const juce::String& displayName, juce::String& errorMessage)
+{
+    if (! juce::isPositiveAndBelow (pad, kNumPads))
     {
-        errorMessage = "Arquivo vazio: " + file.getFileName();
+        errorMessage = "Pad invalido";
         return false;
     }
 
-    const int maxSamples = static_cast<int> (reader->sampleRate * kMaxSeconds);
+    if (data == nullptr || dataSize == 0)
+    {
+        errorMessage = "Som embutido vazio: " + displayName;
+        return false;
+    }
+
+    // O MemoryInputStream nao copia os dados: BinaryData e estatico, vive para sempre.
+    std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (
+        std::make_unique<juce::MemoryInputStream> (data, dataSize, false)));
+    if (reader == nullptr)
+    {
+        errorMessage = "Formato nao suportado: " + displayName;
+        return false;
+    }
+
+    return loadFromReader (pad, *reader, displayName, errorMessage);
+}
+
+bool PadEngine::loadFromReader (int pad, juce::AudioFormatReader& reader,
+                                const juce::String& displayName, juce::String& errorMessage)
+{
+    const int totalLen = static_cast<int> (reader.lengthInSamples);
+    if (totalLen <= 0)
+    {
+        errorMessage = "Arquivo vazio: " + displayName;
+        return false;
+    }
+
+    const int maxSamples = static_cast<int> (reader.sampleRate * kMaxSeconds);
     const int numSamples = juce::jmin (totalLen, maxSamples);
-    const int numChannels = juce::jmax (1, static_cast<int> (reader->numChannels));
+    const int numChannels = juce::jmax (1, static_cast<int> (reader.numChannels));
 
     PadSample::Ptr loaded = new PadSample();
     loaded->audio.setSize (numChannels, numSamples);
-    reader->read (&loaded->audio, 0, numSamples, 0, true, true);
-    loaded->sourceSampleRate = reader->sampleRate > 0.0 ? reader->sampleRate : 44100.0;
+    reader.read (&loaded->audio, 0, numSamples, 0, true, true);
+    loaded->sourceSampleRate = reader.sampleRate > 0.0 ? reader.sampleRate : 44100.0;
 
     keepAlive.add (loaded);                                              // mantem vivo na sessao
     pads[(size_t) pad].sample.store (loaded.get(), std::memory_order_release); // audio passa a ver
-    names[(size_t) pad] = file.getFileName();
+    names[(size_t) pad] = displayName;
     return true;
 }
 

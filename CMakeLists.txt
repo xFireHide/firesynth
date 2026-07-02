@@ -36,6 +36,11 @@ juce_add_plugin(FireSynth
 
 juce_generate_juce_header(FireSynth)
 
+# Sound-effect library (Assets/sounds/*.ogg) embedded into the binary, so the
+# plugin never depends on an external folder. Access via BinaryData + SoundLibrary.
+file(GLOB FIRESYNTH_SOUNDS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/sounds/*.ogg")
+juce_add_binary_data(FireSynthAssets SOURCES ${FIRESYNTH_SOUNDS})
+
 target_sources(FireSynth PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
@@ -49,6 +54,7 @@ target_compile_definitions(FireSynth PUBLIC
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
 target_link_libraries(FireSynth PRIVATE
+    FireSynthAssets             # efeitos sonoros embutidos (BinaryData)
     juce::juce_audio_utils      # AudioProcessor, APVTS, Synthesiser, GUI
     juce::juce_dsp
     PUBLIC

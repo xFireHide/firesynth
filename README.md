@@ -18,6 +18,9 @@ AMW Mini 32p controls — including the 4 knobs.
 - **16 sample pads:** two banks of 8 (A/B). Drag an audio file (WAV/AIFF/FLAC/OGG) onto a
   pad and play it (mouse or hardware pad). Pads run through the pitch bend + filter too.
   Thread-safe loading, lock-free playback.
+- **Built-in sound-effect library:** 74 meme/FX sounds (from the
+  [videoeditor](https://github.com/xFireHide/videoeditor) project) embedded in the binary —
+  drag one from the LIBRARY panel onto a pad, or right-click a pad to pick from a menu.
 - **Presets:** Organ, Synth Bass, Lead, Pad, Pluck.
 - **On-screen Pitch / Modulation wheels** that mirror the hardware.
 

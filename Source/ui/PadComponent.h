@@ -23,6 +23,8 @@ public:
     // --- Sample ---
     std::function<void()>                   onTrigger;     // clique no pad (modo sample)
     std::function<void (const juce::File&)> onFileDropped; // arquivo solto no pad
+    std::function<void()>                   onOpenLibrary;  // clique-direito: menu de sons embutidos
+    std::function<void (int)>               onSoundDropped; // som da biblioteca solto no pad (indice)
 
     // --- FX de voz ---
     std::function<void (int)>          onFxAssign;  // efeito atribuido (indice)
@@ -79,8 +81,11 @@ public:
         repaint();
     }
 
-    // --- Drag & drop interno de um chip de efeito (modo FX) ---
-    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.isInt(); }
+    // --- Drag & drop interno: chip de efeito (int) ou som da biblioteca ("snd:<i>") ---
+    bool isInterestedInDragSource (const SourceDetails& d) override
+    {
+        return d.description.isInt() || d.description.toString().startsWith ("snd:");
+    }
     void itemDragEnter (const SourceDetails&) override { fxOver = true;  repaint(); }
     void itemDragExit  (const SourceDetails&) override { fxOver = false; repaint(); }
 
@@ -88,13 +93,38 @@ public:
     {
         fxOver = false;
         clearFxHeld();                  // trocar de efeito nao deixa o anterior preso
-        assignedFx = (int) d.description;
-        if (onFxAssign) onFxAssign (assignedFx);
+
+        if (d.description.isInt())      // chip de FX de voz
+        {
+            assignedFx = (int) d.description;
+            if (onFxAssign) onFxAssign (assignedFx);
+        }
+        else                            // som da biblioteca embutida -> modo sample
+        {
+            assignedFx = -1;
+            const int soundIndex = d.description.toString()
+                                       .fromFirstOccurrenceOf ("snd:", false, false).getIntValue();
+            if (onSoundDropped) onSoundDropped (soundIndex);
+        }
         repaint();
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    // Carregar um som da biblioteca vira modo sample (solta o FX que estava preso).
+    void clearFxAssignment()
     {
+        clearFxHeld();
+        assignedFx = -1;
+        repaint();
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())       // clique-direito: escolher som embutido
+        {
+            if (onOpenLibrary)
+                onOpenLibrary();
+            return;
+        }
         if (assignedFx >= 0) return;    // modo FX: a alternancia acontece no mouseUp
         flash();
         if (onTrigger)
@@ -105,6 +135,7 @@ public:
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (assignedFx < 0) return;
+        if (e.mods.isPopupMenu()) return;   // clique-direito abre o menu, nao alterna FX
         if (e.mouseWasDraggedSinceMouseDown()) return;
         if (! getLocalBounds().contains (e.getPosition())) return;
 
@@ -168,7 +199,7 @@ public:
         g.setColour (loaded ? juce::Colours::white.withAlpha (0.9f)
                             : juce::Colours::white.withAlpha (0.4f));
         g.setFont (11.0f);
-        g.drawFittedText (loaded ? fileName : "arraste audio ou FX",
+        g.drawFittedText (loaded ? fileName : "arraste audio/FX - dir.: sons",
                           r.reduced (6.0f).withTrimmedTop (16.0f).toNearestInt(),
                           juce::Justification::centredBottom, 2);
     }
